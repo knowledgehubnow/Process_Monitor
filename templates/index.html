@@ -1,0 +1,100 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Process Monitor</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://code.jquery.com/jquery-3.6.0.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jstree/3.3.12/jstree.min.js"></script>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/jstree/3.3.12/themes/default/style.min.css" />
+</head>
+<body class="bg-gray-100">
+    <div class="container mx-auto p-4">
+        <h1 class="text-2xl font-bold mb-4">Process Monitor</h1>
+        <div class="mb-4">
+            <label for="hostname" class="mr-2">Hostname:</label>
+            <select id="hostname" class="border p-2 rounded">manish-Aspire-A515-51G</select>
+            <button id="refresh" class="ml-2 bg-blue-500 text-white px-4 py-2 rounded">Refresh</button>
+        </div>
+        <div id="process-tree" class="bg-white p-4 rounded shadow"></div>
+    </div>
+
+    <script>
+    $(document).ready(function() {
+        const API_KEY = 'x7k9p3m2n5q8r4t6'; // Store securely in production
+
+        function fetchHostnames() {
+            $.ajax({
+                url: '/api/processes/',
+                method: 'GET',
+                headers: {
+                    'Authorization': 'Bearer ' + API_KEY
+                },
+                success: function(data) {
+                    const hostnames = [...new Set(data.map(p => p.hostname))];
+                    $('#hostname').empty();
+                    hostnames.forEach(h => $('#hostname').append(`<option value="${h}">${h}</option>`));
+                    if (hostnames.length > 0) {
+                        fetchProcesses(hostnames[0]);
+                    }
+                },
+                error: function(xhr, status, error) {
+                    console.error('Error fetching hostnames:', xhr.status, xhr.responseText);
+                }
+            });
+        }
+
+        function fetchProcesses(hostname) {
+            $.ajax({
+                url: `/api/processes/?hostname=${hostname}`,
+                method: 'GET',
+                headers: {
+                    'Authorization': 'Bearer ' + API_KEY
+                },
+                success: function(data) {
+                    const treeData = buildTreeData(data);
+                    $('#process-tree').jstree('destroy').empty();
+                    $('#process-tree').jstree({
+                        'core': {
+                            'data': treeData,
+                            'themes': { 'stripes': true }
+                        }
+                    });
+                },
+                error: function(xhr, status, error) {
+                    console.error('Error fetching processes:', xhr.status, xhr.responseText);
+                }
+            });
+        }
+
+        function buildTreeData(processes) {
+            const processMap = new Map();
+            processes.forEach(p => {
+                processMap.set(p.pid, {
+                    id: p.pid,
+                    parent: p.parent_pid === 0 ? '#' : p.parent_pid,
+                    text: `${p.name} (PID: ${p.pid}, CPU: ${p.cpu_percent.toFixed(1)}%, Mem: ${p.memory_mb.toFixed(1)}MB)`,
+                    timestamp: p.timestamp
+                });
+            });
+
+            return Array.from(processMap.values()).sort((a, b) => 
+                new Date(b.timestamp) - new Date(a.timestamp));
+        }
+
+        $('#refresh').click(function() {
+            const hostname = $('#hostname').val();
+            if (hostname) fetchProcesses(hostname);
+        });
+
+        $('#hostname').change(function() {
+            fetchProcesses($(this).val());
+        });
+
+        fetchHostnames();
+        setInterval(fetchHostnames, 60000); // Refresh hostnames every minute
+    });
+</script>
+</body>
+</html>
